@@ -34,8 +34,15 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .label{color:var(--accent);margin-bottom:14px}
 .skip{position:fixed;left:12px;top:-60px;z-index:60;background:#fff;color:#111;padding:10px 16px;border-radius:6px}
 .skip:focus{top:12px}
-.btn{display:inline-flex;align-items:center;gap:10px;min-height:50px;padding:0 24px;border-radius:999px;border:1.5px solid #64797A;text-decoration:none;font-weight:500;transition:background .25s,color .25s,border-color .25s}
-.btn:hover{background:var(--white);color:var(--black);border-color:var(--white)}
+.btn{display:inline-flex;align-items:center;gap:10px;min-height:50px;padding:0 24px;border-radius:999px;border:1.5px solid #64797A;text-decoration:none;font-weight:500;position:relative;isolation:isolate;overflow:hidden;transition:color .3s .06s,border-color .3s}
+/* liquid rises through the button: hover with a mouse, press on a phone */
+.btn::before{content:"";position:absolute;z-index:-1;left:50%;top:100%;width:max(130%,240px);aspect-ratio:1;border-radius:41% 45% 40% 46%;background:var(--white);transform:translate(-50%,12%);transition:transform .75s var(--ease)}
+.btn:active{color:var(--black);border-color:var(--white)}
+.btn:active::before{transform:translate(-50%,-62%) rotate(150deg)}
+@media (hover:hover){
+  .btn:hover{color:var(--black);border-color:var(--white)}
+  .btn:hover::before{transform:translate(-50%,-62%) rotate(150deg)}
+}
 .btn-main{background:var(--accent);border-color:var(--accent);color:#04211C}
 .actions{display:flex;flex-wrap:wrap;gap:12px}
 
@@ -79,12 +86,20 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .lead{max-width:34ch;margin-top:22px;font-size:clamp(1.08rem,1.5vw,1.3rem);color:#D3DBDA}
 .scrub{display:none;position:absolute;left:0;right:0;bottom:44px;height:96px}
 .js .scrub{display:block}
+.liquid{position:absolute;left:0;top:-40px;width:100%;height:calc(100% + 84px);pointer-events:none}
+.wet .line{display:none}
 .line{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .line path{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
 .line-base path{stroke:#4A5B5C}
 .line-live path{stroke-width:4}
 .marker{position:absolute;width:18px;height:18px;margin:-9px;border-radius:50%;background:var(--c,var(--accent));box-shadow:0 0 0 7px rgba(255,255,255,.18);transition:background .4s,box-shadow .4s}
 .scrub-hint{position:absolute;left:0;right:0;bottom:-34px;text-align:center;color:var(--grey)}
+
+/* liquid edge where a petrol section begins */
+.expertise,.projects,.certs,.footer{position:relative}
+.expertise::before,.projects::before,.certs::before,.footer::before{content:"";position:absolute;left:0;right:0;bottom:calc(100% - 1px);height:clamp(16px,2.4vw,30px);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='300' preserveAspectRatio='none' viewBox='0 0 400 300'%3E%3Cpath fill='%230B1D21' d='M0 12C70 -4 130 -4 200 12S330 28 400 12V300H0Z'/%3E%3C/svg%3E") 0 0/clamp(420px,60vw,900px) 1200% repeat-x;animation:drift 14s linear infinite;pointer-events:none}
+.projects::before,.footer::before{animation-direction:reverse}
+@keyframes drift{to{background-position-x:clamp(420px,60vw,900px)}}
 
 /* mask reveal */
 .js .reveal{clip-path:inset(100% 0 0 0 round 20px);transition:clip-path 1s var(--ease)}
@@ -214,6 +229,12 @@ textarea{resize:vertical;display:block}
 /* footer */
 .footer{background:var(--petrol);padding:clamp(48px,6vw,80px) 0 28px}
 .giant{font:500 min(12.6vw,10.2rem)/1 var(--display);letter-spacing:-.045em;white-space:nowrap;color:var(--accent);margin-left:-.05em}
+/* the name fills with liquid when the footer arrives */
+@supports ((-webkit-background-clip:text) or (background-clip:text)){
+  .js .giant{color:transparent;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='300' preserveAspectRatio='none' viewBox='0 0 400 300'%3E%3Cpath fill='%2358C9B0' d='M0 12C70 -4 130 -4 200 12S330 28 400 12V300H0Z'/%3E%3C/svg%3E") 0 1.15em/2.6em 2.4em repeat-x #3D8276;-webkit-background-clip:text;background-clip:text;transition:background-position-y 2.4s .2s var(--ease);animation:pour 7s linear infinite paused}
+  .js .giant.in{background-position-y:.26em;animation-play-state:running}
+}
+@keyframes pour{to{background-position-x:2.6em}}
 .footer-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 40px;margin-top:clamp(22px,3vw,40px);padding-top:16px;border-top:1.5px solid var(--edge);color:#C7D2D1}
 .footer ul{display:flex;flex-wrap:wrap;gap:0 28px}
 .footer li a,.footer button{display:inline-flex;align-items:center;min-height:44px;padding:0;text-decoration:underline;text-underline-offset:.25em}
@@ -263,7 +284,7 @@ textarea{resize:vertical;display:block}
   .hero .actions{gap:8px}
 }
 @media (orientation:portrait) and (min-width:761px) and (max-width:1100px){
-  .hero-photo{width:calc(38*var(--sv));right:50%;margin-right:-calc(19*var(--sv));bottom:auto;top:calc(11*var(--sv))}
+  .hero-photo{width:calc(38*var(--sv));right:50%;margin-right:calc(-19*var(--sv));bottom:auto;top:calc(11*var(--sv))}
   .hero-text{justify-content:flex-end;padding-bottom:200px}
 }
 @media (max-width:520px){
@@ -283,6 +304,7 @@ textarea{resize:vertical;display:block}
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
   .state{transform:none}
+  .js .giant{background-position-y:.26em}
   .loader{display:none!important}
   .js .reveal{clip-path:none}
   .marquee ul{width:auto;flex-wrap:wrap;gap:12px 0;padding:0 var(--gutter)}

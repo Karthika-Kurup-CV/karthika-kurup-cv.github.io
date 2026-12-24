@@ -21,12 +21,12 @@
   const mix = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
   // Portrait framing at each state: [turn, zoom, shift x %, shift y %]
   const shots = [[-7, 1, 0, 0], [6, 1.16, 3, 5], [0, 1.05, -4, 1]];
-  let shown = 0, target = 0, frame = 0, state = 0;
+  let shown = 0, target = 0, frame = 0, state = 0, water = null;
 
   const draw = p => {
     const x = 40 + p * 1125;
     marker.style.left = x / 12 + '%';
-    marker.style.top = yAt(x) / 1.6 + '%';
+    if (!water) marker.style.top = yAt(x) / 1.6 + '%';
     live.style.clipPath = `inset(-20px ${100 - x / 12}% -20px -20px)`;
     const s = p * 2, i = Math.min(1, Math.floor(s)), t = s - i;
     const [r, z, tx, ty] = shots[i].map((v, n) => mix(v, shots[i + 1][n], t));
@@ -50,9 +50,91 @@
     // The role follows the scroll itself, so it changes even if animation is slowed or switched off.
     const n = target < .3 ? 0 : target < .72 ? 1 : 2;
     if (n !== state) { state = n; states.forEach((el, k) => el.classList.toggle('on', k === n)); }
-    if (still.matches) { shown = target; draw(shown); return; }
+    if (still.matches) { shown = target; draw(shown); if (water) water.paint(); return; }
     if (!frame) { last = performance.now() - 16; frame = requestAnimationFrame(tick); }
   };
+
+  /* ---------- liquid: the incident curve is the surface of the water ---------- */
+  const makeWater = () => {
+    const cv = $('#liquid'), box = $('#scrub'), c = cv.getContext('2d');
+    if (!c) return null;
+    const N = 96, lift = new Float32Array(N + 1), speed = new Float32Array(N + 1), top = new Float32Array(N + 1);
+    // Water has no corners: soften the incident curve before using it as the surface.
+    let calm = Array.from({ length: N + 1 }, (_, i) => yAt(i / N * 1200));
+    for (let n = 0; n < 14; n++) calm = calm.map((y, i) => (calm[Math.max(0, i - 1)] + 2 * y + calm[Math.min(N, i + 1)]) / 4);
+    let w = 0, h = 0, boxH = 0, time = 0, prev = 0, was = 0, raf = 0, visible = true;
+    const size = () => {
+      const k = Math.min(devicePixelRatio || 1, 1.5);
+      w = cv.clientWidth; h = cv.clientHeight; boxH = box.clientHeight;
+      cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+      c.setTransform(k, 0, 0, k, 0, 0);
+      paint();
+    };
+    const splash = (at, power) => { // at: 0 to 1 across the screen
+      const mid = at * N;
+      for (let i = Math.max(0, Math.floor(mid - 6)); i <= Math.min(N, mid + 6); i++) speed[i] += power * Math.exp(-((i - mid) ** 2) / 8);
+    };
+    const step = () => {
+      for (let i = 0; i <= N; i++) {
+        const l = lift[Math.max(0, i - 1)], r = lift[Math.min(N, i + 1)];
+        speed[i] = (speed[i] + (l + r - 2 * lift[i]) * .22 - lift[i] * .018) * .965;
+      }
+      for (let i = 0; i <= N; i++) lift[i] = Math.max(-26, Math.min(26, lift[i] + speed[i]));
+    };
+    const area = (from, to, drop) => {
+      c.beginPath(); c.moveTo(from * w / N, h);
+      for (let i = from; i <= to; i++) c.lineTo(i * w / N, top[i] + drop(i));
+      c.lineTo(to * w / N, h); c.closePath();
+    };
+    const paint = () => {
+      const heat = Math.max(0, Math.min(1, 1.5 - Math.abs(shown - .32) / .17)); // 1 while the service is down
+      const rgb = [88 + 154 * heat, 201 - 35 * heat, 176 - 118 * heat].map(Math.round).join();
+      const chop = boxH / 96 * (2.4 + heat * 2.6);
+      for (let i = 0; i <= N; i++) top[i] = 40 + calm[i] / 160 * boxH + lift[i] + chop * (1.3 * Math.sin(i * .17 + time * 1.5) + .7 * Math.sin(i * .29 - time * 2.1));
+      const x = (40 + shown * 1125) / 1200 * w, flat = () => 0;
+      c.clearRect(0, 0, w, h);
+      const fill = (a) => { const g = c.createLinearGradient(0, 40, 0, h); g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`); return g; };
+      area(0, N, i => 12 + 5 * Math.sin(i * .16 - time)); c.fillStyle = fill(.16); c.fill();   // deeper layer
+      area(0, N, flat); c.fillStyle = fill(.12); c.fill();
+      c.save(); c.beginPath(); c.rect(0, 0, x, h); c.clip();                                   // part already lived through
+      area(0, N, flat); c.fillStyle = fill(.42); c.fill();
+      c.restore();
+      const surface = (color, width) => { c.beginPath(); for (let i = 0; i <= N; i++) c.lineTo(i * w / N, top[i]); c.strokeStyle = color; c.lineWidth = width; c.lineJoin = 'round'; c.stroke(); };
+      surface('#4A5B5C', 2);
+      c.save(); c.beginPath(); c.rect(0, 0, x, h); c.clip(); surface(`rgb(${rgb})`, 3.5); c.restore();
+      const at = x / w * N, i = Math.min(N - 1, Math.floor(at));
+      marker.style.top = top[i] + (top[i + 1] - top[i]) * (at - i) - 40 + 'px';
+    };
+    const loop = now => {
+      const dt = Math.max(0, Math.min(50, now - prev)); prev = now; time += dt / 1000;
+      const push = shown - was; was = shown;
+      if (push) splash((40 + shown * 1125) / 1200, Math.max(-7, Math.min(7, push * 160)));
+      for (let n = Math.max(1, Math.round(dt / 16.7)); n--;) step();
+      paint();
+      raf = requestAnimationFrame(loop);
+    };
+    const run = () => {
+      const go = visible && !document.hidden && !still.matches;
+      if (go && !raf) { prev = performance.now(); was = shown; raf = requestAnimationFrame(loop); }
+      if (!go && raf) { cancelAnimationFrame(raf); raf = 0; }
+    };
+    new IntersectionObserver(es => { visible = es[es.length - 1].isIntersecting; run(); }).observe(pin);
+    document.addEventListener('visibilitychange', run);
+    still.addEventListener?.('change', run);
+    addEventListener('resize', size);
+    let px = 0;
+    const touch = (e, power) => {
+      const b = cv.getBoundingClientRect(), at = (e.clientX - b.left) / b.width;
+      if (e.clientY > b.top - 30 && at >= 0 && at <= 1) splash(at, power);
+    };
+    pin.addEventListener('pointermove', e => { touch(e, Math.min(3, Math.abs(e.clientX - px) * .08)); px = e.clientX; }, { passive: true });
+    pin.addEventListener('pointerdown', e => touch(e, 7), { passive: true });
+    size(); run();
+    return { paint };
+  };
+  water = makeWater();
+  if (water) hero.classList.add('wet');
+
   draw(0);
   scrub();
   addEventListener('scroll', scrub, { passive: true });
@@ -66,6 +148,8 @@
     seen.unobserve(e.target);
   }), { rootMargin: '0px 0px -12% 0px' });
   new Set($$('.reveal').map(el => el.parentElement)).forEach(el => seen.observe(el));
+
+  new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('in', e.isIntersecting)), { threshold: .35 }).observe($('.giant'));
 
   /* ---------- marquee: duplicate each row for a seamless loop ---------- */
   $$('#marquee ul').forEach(ul => [...ul.children].forEach(li => { const c = li.cloneNode(true); c.setAttribute('aria-hidden', 'true'); ul.append(c); }));
