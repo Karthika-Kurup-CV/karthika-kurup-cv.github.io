@@ -30,13 +30,11 @@
     live.style.clipPath = `inset(-20px ${100 - x / 12}% -20px -20px)`;
     const s = p * 2, i = Math.min(1, Math.floor(s)), t = s - i;
     const [r, z, tx, ty] = shots[i].map((v, n) => mix(v, shots[i + 1][n], t));
-    photo.style.transform = `perspective(1400px) translate(${tx}%, ${ty}%) scale(${z}) rotateY(${r}deg)`;
+    if (!still.matches) photo.style.transform = `perspective(1400px) translate(${tx}%, ${ty}%) scale(${z}) rotateY(${r}deg)`;
     const alert = Math.max(0, 1 - Math.abs(p - .3) / .26);
     warm.style.opacity = alert.toFixed(3);
     cool.style.opacity = mix(0, 1, (p - .55) / .3).toFixed(3);
     marker.style.setProperty('--c', p > .1 && p < .55 ? '#F2A63A' : '#58C9B0');
-    const n = p < .36 ? 0 : p < .7 ? 1 : 2;
-    if (n !== state) { state = n; states.forEach((el, k) => el.classList.toggle('on', k === n)); }
   };
   let last = 0;
   const tick = now => {
@@ -47,9 +45,12 @@
     frame = shown === target ? 0 : requestAnimationFrame(tick);
   };
   const scrub = () => {
-    if (still.matches) { draw(0); states.forEach((el, k) => el.classList.toggle('on', k === 0)); state = 0; return; }
     const room = hero.offsetHeight - pin.offsetHeight;
     target = room > 0 ? Math.max(0, Math.min(1, -hero.getBoundingClientRect().top / room)) : 0;
+    // The role follows the scroll itself, so it changes even if animation is slowed or switched off.
+    const n = target < .3 ? 0 : target < .72 ? 1 : 2;
+    if (n !== state) { state = n; states.forEach((el, k) => el.classList.toggle('on', k === n)); }
+    if (still.matches) { shown = target; draw(shown); return; }
     if (!frame) { last = performance.now() - 16; frame = requestAnimationFrame(tick); }
   };
   draw(0);
