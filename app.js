@@ -40,7 +40,7 @@
   };
   let last = 0;
   const tick = now => {
-    shown += (target - shown) * (1 - Math.exp(-Math.min(100, now - last) / 110)); // same feel at any frame rate
+    shown += (target - shown) * (1 - Math.exp(-Math.max(0, Math.min(100, now - last)) / 110)); // same feel at any frame rate
     last = now;
     if (Math.abs(target - shown) < .0005) shown = target;
     draw(shown);
